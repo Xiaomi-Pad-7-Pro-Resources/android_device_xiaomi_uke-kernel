@@ -154,6 +154,30 @@ for DTBO_PANEL_PATCH in "${DTBO_PANEL_PATCHES[@]}"; do
         -exec printf "    + Removed useless timing of ${panel} in dtbo/" \; \
         -exec basename {} \;
 done
+
+# The fragment numbers change across releases. Resolve the targets using
+# the overlay fixups and leave any unfamiliar board configuration alone.
+for dtbo in "${extract_out}/dtbo/"*Uke*.dtb; do
+    [[ -f "$dtbo" ]] || continue
+    [[ $(fdtget -t x "$dtbo" / xiaomi,miboard-id) == "b 0" ]] || continue
+
+    for target in $(fdtget -t s "$dtbo" /__fixups__ sde_dp); do
+        [[ $target == *:target:0 ]] || continue
+        node="${target%:target:0}/__overlay__"
+        if [[ $(fdtget -t i -d 0 "$dtbo" "$node" qcom,max-lclk-frequency-khz) == 540000 ]]; then
+            fdtput -t i "$dtbo" "$node" qcom,max-lclk-frequency-khz 810000
+        fi
+    done
+
+    for target in $(fdtget -t s "$dtbo" /__fixups__ usb0); do
+        [[ $target == *:target:0 ]] || continue
+        node="${target%:target:0}/__overlay__/dwc3@a600000"
+        if [[ $(fdtget -t s -d "" "$dtbo" "$node" maximum-speed) == super-speed ]]; then
+            fdtput -t s "$dtbo" "$node" maximum-speed super-speed-plus
+        fi
+    done
+done
+
 mkdtboimg \
     create "./dtbo.img" --page_size=4096 "${extract_out}/dtbo/"*.dtb
 echo "    + Generated images/dtbo.img"
